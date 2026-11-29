@@ -16,9 +16,10 @@ const admin = createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
 const fixtureId = randomUUID();
 const topic = `test.${fixtureId}`;
 const venue = `Fixture ${fixtureId}`;
+const query = `paging${fixtureId.replaceAll("-", "")}`;
 const rows = Array.from({ length: 53 }, (_, index) => ({
   id: randomUUID(),
-  title: `Paging fixture ${index}`,
+  title: `Paging fixture ${index} ${query}`,
   categories: [index === 50 ? "other.topic" : topic],
   venue: index === 51 ? "Other venue" : venue,
   published_at: index === 52 ? "2025-01-15T00:00:00Z" : "2026-01-15T23:59:59Z",
@@ -28,24 +29,62 @@ const matchingHrefs = new Set(rows.slice(0, 50).map(row => `/paper/${row.id}`));
 async function results(page, count, pageNumber) {
   await page.getByRole("navigation", { name: "Results pages" })
     .getByText(`Showing ${count} papers · Page ${pageNumber}`, { exact: true }).waitFor();
-  const links = await page.locator("article h3 a").evaluateAll(nodes =>
+  const cards = page.locator("article h3 a:visible");
+  await cards.nth(count).waitFor({ state: "hidden" });
+  const links = await cards.evaluateAll(nodes =>
     nodes.map(node => node.getAttribute("href")));
   assert.equal(links.length, count);
   return links;
 }
 
 async function verify(page, path) {
-  await page.goto(path);
+  const isSearch = path === "/search";
+  const selection = isSearch ? "q" : "tab";
+  const selected = isSearch ? query : "famous";
+  const clearUrl = new URL(path, baseUrl);
+  clearUrl.searchParams.set(selection, selected);
+  await page.goto(clearUrl.href);
+  const unfiltered = await results(page, 40, 1);
   const apply = page.getByRole("button", { name: "Apply filters", exact: true });
-  if (path === "/search") {
-    await page.getByRole("search").filter({ has: apply })
-      .getByRole("searchbox", { name: "Search papers" }).fill("paging");
+  const clear = page.getByRole("link", { name: "Clear filters", exact: true });
+  const search = isSearch ? page.getByRole("search").filter({ has: apply })
+    .getByRole("searchbox", { name: "Search papers" }) : null;
+  const filters = {
+    topic: page.getByLabel("Topic / category", { exact: true }),
+    venue: page.getByLabel("Venue", { exact: true }),
+    from: page.getByLabel("Published from", { exact: true }),
+    to: page.getByLabel("Published through", { exact: true }),
+  };
+
+  async function verifyClear(scenario) {
+    await clear.click();
+    await page.waitForURL(clearUrl.href);
+    await results(page, 40, 1);
+    const values = await Promise.all(Object.values(filters).map(input => input.inputValue()));
+    assert.deepEqual(values, ["", "", "", ""], `Clear filters ${scenario} must empty Topic, Venue, and both dates`);
+    if (search) assert.equal(await search.inputValue(), query);
+    assert.deepEqual(await results(page, 40, 1), unfiltered);
+
+    await apply.click();
+    await page.waitForURL(url => url.pathname === path && url.href !== clearUrl.href);
+    const submitted = new URL(page.url()).searchParams;
+    assert.equal(submitted.get(selection), selected);
+    assert.equal(submitted.has("page"), false);
+    for (const name of Object.keys(filters)) assert.equal(submitted.get(name) ?? "", "");
+    assert.deepEqual(await results(page, 40, 1), unfiltered);
   }
-  const venueInput = page.getByLabel("Venue", { exact: true });
-  await page.getByLabel("Topic / category", { exact: true }).fill(topic);
-  await venueInput.fill(venue);
-  await page.getByLabel("Published from", { exact: true }).fill("2026-01-01");
-  await page.getByLabel("Published through", { exact: true }).fill("2026-01-15");
+
+  await filters.topic.fill("cs.AI");
+  await filters.venue.fill("Unsubmitted change");
+  await filters.from.fill("2025-01-01");
+  await filters.to.fill("2025-12-31");
+  if (search) await search.fill("Unsubmitted search");
+  await verifyClear("on the unfiltered page");
+
+  await filters.topic.fill(topic);
+  await filters.venue.fill(venue);
+  await filters.from.fill("2026-01-01");
+  await filters.to.fill("2026-01-15");
   await apply.click();
   const first = await results(page, 40, 1);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -63,17 +102,29 @@ async function verify(page, path) {
   await page.getByRole("heading", { level: 1, name: /^Paging fixture / }).waitFor();
   await page.goBack();
   await page.waitForURL(pageTwo);
-  assert.equal(await venueInput.inputValue(), venue);
+  assert.equal(await filters.venue.inputValue(), venue);
   await page.reload();
   assert.deepEqual(await results(page, 10, 2), second);
 
-  await venueInput.fill("No matching venue");
+  await verifyClear("on filtered page two");
+  await page.goBack();
+  await page.waitForURL(clearUrl.href);
+  await page.goBack();
+  await page.waitForURL(pageTwo);
+  assert.deepEqual(await results(page, 10, 2), second);
+  assert.deepEqual(await Promise.all(Object.values(filters).map(input => input.inputValue())),
+    [topic, venue, "2026-01-01", "2026-01-15"], "Back after clearing must restore the applied filters");
+  await page.goForward();
+  await page.waitForURL(clearUrl.href);
+  assert.deepEqual(await results(page, 40, 1), unfiltered);
+
+  await filters.venue.fill("No matching venue");
   await apply.click();
   await page.getByText("No papers match this selection", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.has("page"), false);
-  await page.getByRole("link", { name: "Clear filters", exact: true }).click();
+  await clear.click();
   await page.waitForURL(url => !url.searchParams.has("venue"));
-  assert.equal(await venueInput.inputValue(), "");
+  assert.equal(await filters.venue.inputValue(), "");
 
   await page.goto(`${path}?topic=invalid%27&page=-1`);
   await page.getByRole("alert").filter({ hasText: "Some invalid filters" }).waitFor();
@@ -82,6 +133,7 @@ async function verify(page, path) {
 const { error: seedError } = await admin.from("papers").insert(rows);
 if (seedError) throw new Error(seedError.message);
 
+const failures = [];
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.DISCOVERY_CHROMIUM });
@@ -90,8 +142,12 @@ try {
     try {
       const page = await context.newPage();
       for (const path of ["/", "/search"]) {
-        await verify(page, path);
-        console.log(`Discovery passed on ${device}: ${path}`);
+        try {
+          await verify(page, path);
+          console.log(`Discovery passed on ${device}: ${path}`);
+        } catch (error) {
+          failures.push(new Error(`${device}: ${path}`, { cause: error }));
+        }
       }
     } finally {
       await context.close();
@@ -102,3 +158,4 @@ try {
   const { error } = await admin.from("papers").delete().in("id", rows.map(row => row.id));
   if (error) throw new Error(error.message);
 }
+if (failures.length) throw new AggregateError(failures, "Discovery browser verification failed");

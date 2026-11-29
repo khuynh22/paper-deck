@@ -23,7 +23,8 @@ bounded offset limit; the UI asks for narrower filters if more results remain.
 Topic/venue/query lengths are bounded and all database values are RPC parameters.
 
 Migration `20261127070212_discovery.sql` adds `discover_papers` (security invoker over the public corpus) and
-shares the same score helper with the existing trending RPC. Selective venue
+shares the same score helper with the existing trending RPC. Apply it before
+deploying the frontend that calls `discover_papers` from Feed and Search. Selective venue
 filtering on a synthetic 50,000-row PostgreSQL 17 corpus improved from 2.8 ms / 8,444
 buffer hits to 1.0 ms / 506 hits using an index on lower(venue). A candidate category
 GIN index was not chosen by the representative top-page plan, so it is not added.
