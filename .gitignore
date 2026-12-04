@@ -55,7 +55,6 @@ yarn-error.log*
 docs/superpowers/plans/
 .superpowers/
 
-# Isolated browser test runtime and generated migration copies.
 .e2e/
 test-results/
 playwright-report/

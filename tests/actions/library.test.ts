@@ -14,6 +14,7 @@ vi.mock("@/lib/db/server", () => ({
   serverClient: async () => ({ ...db, auth: { getUser: db.getUser } }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/db/paperIdentity", () => ({ resolvePaperId: async (_db: unknown, id: string) => id }));
 import {
   createCollection,
   renameCollection,

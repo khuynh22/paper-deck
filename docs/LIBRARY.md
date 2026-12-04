@@ -19,7 +19,7 @@ Deleting a collection deletes only that collection and its memberships; it does
 not unstar papers or erase notes/progress. Unstarring a paper removes its collection
 memberships while leaving its reading state and notes intact.
 
-Migration 0013 applies owner RLS to both tables. Memberships carry composite foreign
+Migration `20261204073537_library_collections.sql` applies owner RLS to both tables. Memberships carry composite foreign
 keys to the owner's collection and star, preventing a user from linking an owned
 membership row to another user's collection. Server actions authenticate every
 write, bind ownership on the server, validate identifiers/names, and acknowledge
