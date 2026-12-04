@@ -302,14 +302,14 @@ export function PdfPageFrame({
   children,
   ratio,
   width,
-  isRead,
+  readLabel,
   rendered,
   ...props
 }: Omit<Parameters<typeof PdfPageAnnotations>[0], "rootRef"> & {
   children: ReactNode;
   ratio: number;
   width: number;
-  isRead: boolean;
+  readLabel: "read" | "unsaved" | "clear unsaved" | null;
   rendered: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -319,12 +319,12 @@ export function PdfPageFrame({
       data-page={props.page}
       tabIndex={-1}
       aria-label={`PDF page ${props.page}`}
-      className={`relative mx-auto mb-4 border ${isRead ? "border-[var(--read-accent)]" : "border-line"}`}
+      className={`relative mx-auto mb-4 border ${readLabel ? "border-[var(--read-accent)]" : "border-line"} ${readLabel && readLabel !== "read" ? "border-dashed opacity-60" : ""}`}
       style={{ width: width + 2, height: width * ratio + 2 }}
     >
-      {isRead && (
+      {readLabel && (
         <span className="absolute right-2 top-2 z-10 rounded bg-accent px-1 text-xs text-white">
-          read
+          {readLabel}
         </span>
       )}
       {children}

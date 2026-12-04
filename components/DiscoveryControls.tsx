@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { ClearDiscoveryFilters } from "@/components/ClearDiscoveryFilters";
 import { discoveryHref, MAX_PAGE, type DiscoveryParams } from "@/lib/corpus/discovery";
 
 const field = "mt-1 w-full rounded-md border border-line bg-card px-2.5 py-2 text-sm text-ink";
 export function DiscoveryFilters({ path, params }: { path: "/" | "/search"; params: DiscoveryParams }) {
+  const appliedValues = [params.q, params.topic, params.venue, params.from, params.to];
   return (
-    <form action={path} method="get" role={path === "/search" ? "search" : undefined} className="my-5 space-y-3">
+    <form key={JSON.stringify(appliedValues)} action={path} method="get" role={path === "/search" ? "search" : undefined} className="my-5 space-y-3">
       {path === "/search" && <label className="block text-sm font-medium">Search papers<input type="search" name="q" defaultValue={params.q} maxLength={300} placeholder="Titles, authors, topics or arXiv ID" className={field} /></label>}
       {path === "/" && <input type="hidden" name="tab" value={params.tab} />}
       <fieldset className="grid grid-cols-2 gap-3">
@@ -16,7 +18,9 @@ export function DiscoveryFilters({ path, params }: { path: "/" | "/search"; para
       </fieldset>
       <div className="flex items-center gap-4 text-sm">
         <button type="submit" className="rounded-full bg-accent px-4 py-2 font-medium text-white">Apply filters</button>
-        <Link href={path === "/search" ? `/search?q=${encodeURIComponent(params.q)}` : params.tab === "latest" ? "/" : `/?tab=${params.tab}`} className="text-muted-foreground underline">Clear filters</Link>
+        <ClearDiscoveryFilters
+          href={path === "/search" ? `/search?q=${encodeURIComponent(params.q)}` : params.tab === "latest" ? "/" : `/?tab=${params.tab}`}
+        />
       </div>
       {params.invalid && <p role="alert" className="text-sm text-danger">Some invalid filters or page values were reset. Check your selection.</p>}
     </form>
