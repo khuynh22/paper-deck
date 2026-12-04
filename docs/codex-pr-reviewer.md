@@ -1,11 +1,9 @@
-# Codex PR review
+# Codex pull request reviews
 
-Set `OPENAI_API_KEY` under **Settings → Secrets and variables → Actions**.
-GitHub Actions runs Codex when a repository PR opens, receives a push, reopens,
-is marked ready, or changes base. Fork and Dependabot PRs lack the credentials
-for this workflow and skip it. A missing key fails the review job with a setup
-message.
+Hosted Codex reviews use the connected ChatGPT plan’s Codex allowance.
 
-Codex publishes a comment review on the reviewed commit. The existing checks
-and code-owner approval govern merging. To verify setup, rerun a review workflow
-and check for a successful publish job and its review on the PR.
+1. Connect `khuynh22/paper-deck` to Codex. [GitHub integration setup](https://learn.chatgpt.com/docs/third-party/github)
+2. Select PaperDeck in Codex. Under **Review code**, turn on **Automatic review** and choose **All PRs**. [Codex review settings](https://chatgpt.com/settings/code-review)
+3. Open a pull request and check that Codex posts a review. For an on-demand review on an existing pull request, comment `@codex review`.
+
+Codex follows the review rules in `AGENTS.md`. GitHub’s required CI checks and code-owner approval still apply.
