@@ -85,6 +85,7 @@ try {
   sql(readFileSync("tests/database/library.sql", "utf8"));
   sql(readFileSync("tests/database/notes.sql", "utf8"));
   sql(readFileSync("tests/database/pdf-annotations.sql", "utf8"));
+  sql(readFileSync("tests/database/interests.sql", "utf8"));
   console.log("Discovery checks passed for all orders, paging, filters, relevance, and exact arXiv IDs.");
 
   sql(`
