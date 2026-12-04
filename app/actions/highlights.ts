@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { samePdfAnchor } from "@/lib/reader/pdfAnchor";
 import { z } from "zod";
 import { withMutation } from "@/lib/db/mutation";
 import { highlightCreationNotFound, highlightNotFound, mutationFailure, type MutationResult } from "@/lib/mutationResult";
@@ -18,7 +19,7 @@ import {
   type HighlightRow,
 } from "@/lib/db/highlightRow";
 
-const HL_COLS = "id, paper_id, block_anchor, start_offset, end_offset, quote, note";
+const HL_COLS = "id, paper_id, block_anchor, start_offset, end_offset, quote, note, pdf_anchor";
 
 function invalidateNotes() {
   revalidatePath("/notes");
@@ -78,7 +79,9 @@ export async function createHighlight(input: HighlightInput, requestId: string):
     const h = rowToHighlight(existing.data as HighlightRow);
     if (h.paperId !== canonicalInput.paperId || h.blockAnchor !== parsed.data.blockAnchor ||
         h.startOffset !== parsed.data.startOffset || h.endOffset !== parsed.data.endOffset ||
-        h.quote !== parsed.data.quote) return highlightCreationNotFound;
+        h.quote !== parsed.data.quote || !samePdfAnchor(h.pdfAnchor, parsed.data.pdfAnchor)) {
+      return highlightCreationNotFound;
+    }
     invalidateNotes();
     return { ok: true, data: h };
   });
