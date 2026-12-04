@@ -10,14 +10,7 @@ export interface ProgressUpdate {
   status?: ReadingStatus;
 }
 
-/**
- * Build the `reading_progress` upsert payload from a partial update. Only the
- * fields present in `update` are written, so on conflict every unspecified
- * column keeps its existing value — a save that omits `status` never changes it.
- * The HTML reader, by contrast, sends `status` on every save (derived from the
- * current read depth), so a reversible scroll-up can move a paper from 'done'
- * back to 'reading'.
- */
+/** Preserve fields omitted by the caller, including the mark during a position save. */
 export function buildProgressRow(
   userId: string,
   paperId: string,

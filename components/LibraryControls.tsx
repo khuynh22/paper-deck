@@ -65,6 +65,7 @@ function useLibraryMutation() {
   };
 }
 
+/** Show server-confirmed status and memberships for a saved paper. */
 export function PaperLibraryControls({
   paperId,
   status,
@@ -194,6 +195,7 @@ function CollectionRow({
   );
 }
 
+/** Manage collections without discarding a draft when a write fails. */
 export function CollectionManager({
   collections,
   params,

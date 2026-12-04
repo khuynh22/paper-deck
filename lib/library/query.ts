@@ -6,6 +6,7 @@ import {
   type Collection,
 } from "./params";
 
+/** Fetch one page plus a lookahead row for the Next link. */
 export async function getLibraryPage(params: LibraryParams) {
   const db = await serverClient();
   const { data, error } = await db.rpc("library_papers", {
@@ -20,6 +21,7 @@ export async function getLibraryPage(params: LibraryParams) {
   const rows = (data ?? []) as LibraryItem[];
   return { items: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE };
 }
+/** Load the owner's full collection list across the API's row limit. */
 export async function getCollections(userId: string): Promise<Collection[]> {
   const db = await serverClient();
   const result: Collection[] = [];

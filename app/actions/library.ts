@@ -19,7 +19,7 @@ function nameValid(name: unknown): name is string {
     !/[\u0000-\u001f\u007f]/.test(name)
   );
 }
-function refreshed() {
+function revalidateCollectionViews() {
   revalidatePath("/library");
   revalidatePath("/");
 }
@@ -32,16 +32,17 @@ function collectionFailure(error: { code?: string } | null) {
       }
     : mutationFailure(error);
 }
+/** Persist an explicit status without writing the paper's reading position or mark. */
 export async function setLibraryStatus(
   paperId: string,
   status: ReadingStatus,
 ): Promise<MutationResult> {
   if (!isUuid(paperId) || !Object.hasOwn(STATUS_LABELS, status))
     return invalid();
-  const result = await saveProgress(paperId, { status });
-  if (result.ok) refreshed();
-  return result;
+  return saveProgress(paperId, { status });
 }
+
+/** Use the request ID to acknowledge a retried create without overwriting a later rename. */
 export async function createCollection(
   id: string,
   name: string,
@@ -50,14 +51,26 @@ export async function createCollection(
   return withMutation(async (db, userId) => {
     const { data, error } = await db
       .from("collections")
-      .upsert({ id, user_id: userId, name: name.trim() }, { onConflict: "id" })
+      .insert({ id, user_id: userId, name: name.trim() })
       .select("id")
       .single();
-    if (error || !data) return collectionFailure(error);
-    refreshed();
+    if (error?.code === "23505") {
+      const existing = await db
+        .from("collections")
+        .select("id")
+        .eq("id", id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (existing.error) return mutationFailure(existing.error);
+      if (!existing.data) return collectionFailure(error);
+    } else if (error || !data) {
+      return mutationFailure(error);
+    }
+    revalidateCollectionViews();
     return { ok: true, data: undefined };
   });
 }
+/** Acknowledge a rename only if the caller's collection still exists. */
 export async function renameCollection(
   id: string,
   name: string,
@@ -72,10 +85,11 @@ export async function renameCollection(
       .select("id")
       .single();
     if (error || !data) return collectionFailure(error);
-    refreshed();
+    revalidateCollectionViews();
     return { ok: true, data: undefined };
   });
 }
+/** Remove the collection and its memberships while keeping stars and progress. */
 export async function deleteCollection(id: string): Promise<MutationResult> {
   if (!isUuid(id)) return invalid();
   return withMutation(async (db, userId) => {
@@ -85,10 +99,11 @@ export async function deleteCollection(id: string): Promise<MutationResult> {
       .eq("id", id)
       .eq("user_id", userId);
     if (error) return mutationFailure(error);
-    refreshed();
+    revalidateCollectionViews();
     return { ok: true, data: undefined };
   });
 }
+/** Apply the requested membership state for a collection and saved paper owned by the caller. */
 export async function setCollectionMembership(
   collectionId: string,
   paperId: string,
@@ -114,7 +129,7 @@ export async function setCollectionMembership(
           .eq("paper_id", paperId);
     if (result.error || (present && !result.data))
       return mutationFailure(result.error);
-    refreshed();
+    revalidateCollectionViews();
     return { ok: true, data: undefined };
   });
 }

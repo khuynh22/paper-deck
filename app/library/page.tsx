@@ -17,6 +17,7 @@ import type { DiscoveryInput } from "@/lib/corpus/discovery";
 export const dynamic = "force-dynamic";
 const field =
   "mt-1 w-full rounded-md border border-line bg-card px-2 py-2 text-sm";
+/** Render the signed-in owner's saved papers from URL-driven filters. */
 export default async function LibraryPage({
   searchParams,
 }: {

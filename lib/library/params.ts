@@ -27,6 +27,7 @@ export interface LibraryParams {
   page: number;
   invalid: boolean;
 }
+/** Normalize URL filters and return to the first page if any value is invalid. */
 export function parseLibrary(
   input: Record<string, string | string[] | undefined>,
 ): LibraryParams {
@@ -82,6 +83,7 @@ export function parseLibrary(
     invalid,
   };
 }
+/** Preserve the current view while changing only the supplied URL filters. */
 export function libraryHref(
   params: LibraryParams,
   changes: Partial<LibraryParams> = {},

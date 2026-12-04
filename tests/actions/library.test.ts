@@ -5,6 +5,7 @@ const db = vi.hoisted(() => {
   for (const name of ["upsert", "insert", "update", "delete", "select", "eq"])
     query[name] = vi.fn(() => query);
   query.single = result;
+  query.maybeSingle = result;
   query.then = vi.fn((resolve, reject) =>
     Promise.resolve(result()).then(resolve, reject),
   );
@@ -45,13 +46,21 @@ test("status changes write only status and identity/timestamp fields", async () 
 });
 test("collection writes authenticate and bind ownership on the server", async () => {
   expect(await createCollection(id, " Project ")).toMatchObject({ ok: true });
-  expect(db.query.upsert).toHaveBeenCalledWith(
-    { id, user_id: "owner", name: "Project" },
-    { onConflict: "id" },
-  );
+  expect(db.query.insert).toHaveBeenCalledWith({ id, user_id: "owner", name: "Project" });
   await renameCollection(id, "Renamed");
   await deleteCollection(id);
   expect(db.query.eq).toHaveBeenCalledWith("user_id", "owner");
+});
+
+test("retrying a committed collection create acknowledges the owned ID without renaming it", async () => {
+  db.result
+    .mockResolvedValueOnce({ data: null, error: { code: "23505" } })
+    .mockResolvedValueOnce({ data: { id }, error: null });
+  expect(await createCollection(id, "Original name")).toMatchObject({ ok: true });
+  expect(db.query.eq).toHaveBeenCalledWith("id", id);
+  expect(db.query.eq).toHaveBeenCalledWith("user_id", "owner");
+  expect(db.query.upsert).not.toHaveBeenCalled();
+  expect(db.query.update).not.toHaveBeenCalled();
 });
 test("membership uses the current owner and an idempotent composite key", async () => {
   expect(await setCollectionMembership(id, id, true)).toMatchObject({
@@ -103,7 +112,9 @@ test("expired sessions and rejected writes never acknowledge success", async () 
 });
 
 test("duplicate names have an actionable validation message", async () => {
-  db.result.mockResolvedValue({ data: null, error: { code: "23505" } });
+  db.result
+    .mockResolvedValueOnce({ data: null, error: { code: "23505" } })
+    .mockResolvedValueOnce({ data: null, error: null });
   expect(await createCollection(id, "Project")).toMatchObject({
     ok: false,
     code: "validation",

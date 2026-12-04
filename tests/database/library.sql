@@ -35,5 +35,64 @@ delete from collections where id='30000000-0000-4000-8000-000000000001';
 do $$ begin
   if (select count(*) from stars)<>55 or (select count(*) from reading_progress)<>1 then raise exception 'Collection deletion damaged saved state'; end if;
 end $$;
+
+do $$
+declare
+  owner_id constant uuid := '10000000-0000-4000-8000-000000000001';
+  saved_id constant uuid := '20000000-0000-4000-8000-000000000001';
+  new_id constant uuid := '20000000-0000-4000-8000-000000000002';
+  progress public.reading_progress%rowtype;
+begin
+  insert into reading_progress (user_id, paper_id, status)
+    values (owner_id, saved_id, 'to_read')
+    on conflict (user_id, paper_id) do update set status = excluded.status
+    returning * into progress;
+  if progress.status <> 'to_read' or progress.block_anchor is distinct from '8'
+     or progress.marked_pct is distinct from 0.4::real then
+    raise exception 'Setting To read changed saved progress';
+  end if;
+
+  insert into reading_progress (user_id, paper_id, scroll_pct, block_anchor)
+    values (owner_id, saved_id, 0.5, '8')
+    on conflict (user_id, paper_id) do update
+      set scroll_pct = excluded.scroll_pct, block_anchor = excluded.block_anchor
+    returning * into progress;
+  if progress.status <> 'to_read' then
+    raise exception 'Unchanged position started reading';
+  end if;
+
+  insert into reading_progress (user_id, paper_id, scroll_pct, block_anchor, reader_kind)
+    values (owner_id, saved_id, 0.6, '9', 'html')
+    on conflict (user_id, paper_id) do update
+      set scroll_pct = excluded.scroll_pct, block_anchor = excluded.block_anchor, reader_kind = excluded.reader_kind
+    returning * into progress;
+  if progress.status <> 'reading' or progress.scroll_pct is distinct from 0.6::real
+     or progress.block_anchor is distinct from '9' or progress.marked_pct is distinct from 0.4::real
+     or not exists (
+       select 1 from library_papers(status_filter => 'reading')
+       where (paper ->> 'id')::uuid = saved_id
+     ) then
+    raise exception 'Resuming a queued paper did not preserve its mark and show it as Reading';
+  end if;
+
+  update reading_progress set status = 'done' where user_id = owner_id and paper_id = saved_id;
+  insert into reading_progress (user_id, paper_id, scroll_pct, block_anchor, reader_kind)
+    values (owner_id, saved_id, 0.7, '10', 'pdf')
+    on conflict (user_id, paper_id) do update
+      set scroll_pct = excluded.scroll_pct, block_anchor = excluded.block_anchor, reader_kind = excluded.reader_kind
+    returning * into progress;
+  if progress.status <> 'done' or progress.marked_pct is distinct from 0.4::real then
+    raise exception 'Position save overwrote completion or the mark';
+  end if;
+
+  insert into reading_progress (user_id, paper_id, scroll_pct)
+    values (owner_id, new_id, 0.1)
+    returning * into progress;
+  if progress.status <> 'reading' then
+    raise exception 'First progress save did not default to Reading';
+  end if;
+end;
+$$;
+
 reset role;
 rollback;
