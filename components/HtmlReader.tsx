@@ -17,11 +17,13 @@ export function HtmlReader({
   html,
   initialProgress,
   initialHighlights = [],
+  requestedHighlightId,
 }: {
   paperId: string;
   html: string;
   initialProgress: ProgressRow | null;
   initialHighlights?: Highlight[];
+  requestedHighlightId?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Marked read boundary (0–1 of content height); 0 = unmarked. Set ONLY by the
@@ -85,7 +87,7 @@ export function HtmlReader({
 
   // Resume to the saved position once the HTML mounts.
   useEffect(() => {
-    if (!initialProgress) return;
+    if (!initialProgress || requestedHighlightId) return;
     const content = containerRef.current;
     if (!content) return;
     const readerPath = window.location.pathname;
@@ -226,6 +228,7 @@ export function HtmlReader({
           paperId={paperId}
           containerRef={containerRef}
           initialHighlights={initialHighlights}
+          requestedHighlightId={requestedHighlightId}
         />
       </div>
       <ReaderBar
