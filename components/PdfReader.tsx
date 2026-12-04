@@ -13,8 +13,10 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import { useProgressSave } from "@/components/useProgressSave";
 import { ReaderBar } from "@/components/ReaderBar";
 import { boundedPage, pageWindow, pdfTextMarkup } from "@/lib/reader/pdf";
+import { readerViewportTop } from "@/lib/reader/viewport";
 import { PdfPageFrame } from "@/components/PdfPageAnnotations";
 import { HighlightFallback } from "@/components/HighlightFallback";
+import type { ProgressUpdate } from "@/lib/db/progressRow";
 import type { Highlight, ProgressRow } from "@/lib/types";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
@@ -22,7 +24,6 @@ type PdfDocument = Parameters<
   NonNullable<ComponentProps<typeof Document>["onLoadSuccess"]>
 >[0];
 
-const PDF_OPTIONS = { isEvalSupported: false };
 export function PdfReader({
   paperId,
   initialProgress,
@@ -69,6 +70,7 @@ export function PdfReader({
         ? Number(initialProgress.markedAnchor)
         : null,
     ),
+    [acknowledgedMark, setAcknowledgedMark] = useState(marked),
     [progressPct, setProgressPct] = useState(initialProgress?.scrollPct ?? 0);
   const [query, setQuery] = useState(""),
     [searchTerm, setSearchTerm] = useState(""),
@@ -82,7 +84,15 @@ export function PdfReader({
     resumed = useRef(false),
     measuredWidth = useRef(700),
     resizePosition = useRef<{ page: number; fraction: number } | null>(null);
-  const { state: saveState, enqueue, retry } = useProgressSave(paperId);
+  const onAcknowledged = useCallback((update: ProgressUpdate) => {
+    if (update.markedAnchor !== undefined) {
+      setAcknowledgedMark(update.markedAnchor ? Number(update.markedAnchor) : null);
+    }
+  }, []);
+  const { state: saveState, explicitUnsaved, enqueue, retry } = useProgressSave(paperId, onAcknowledged);
+  const scrollPageRef = useRef(initialProgress?.blockAnchor ?? "1");
+  const lastPageMeasureRef = useRef(-Infinity);
+  const trailingPageRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const numPages = ratios.length,
     pageWidth = Math.max(100, width * zoom),
     windowPages = pageWindow(active, numPages);
@@ -91,7 +101,7 @@ export function PdfReader({
     [searchTerm],
   );
   const headerOffset = useCallback(
-    () => Math.max(112, 106 + (toolbarRef.current?.offsetHeight ?? 46)),
+    () => readerViewportTop() + (toolbarRef.current?.offsetHeight ?? 0),
     [],
   );
   const currentPage = useCallback(() => {
@@ -99,7 +109,7 @@ export function PdfReader({
     for (const node of containerRef.current?.querySelectorAll<HTMLElement>(
       "[data-page]",
     ) ?? []) {
-      if (node.getBoundingClientRect().top <= headerOffset() + 1)
+      if (node.getBoundingClientRect().top <= headerOffset() + 2)
         current = Number(node.dataset.page);
       else break;
     }
@@ -115,7 +125,6 @@ export function PdfReader({
         markedAnchor: string | null;
         status: "reading" | "done";
       }> = {},
-      immediate = true,
     ) => {
       const pct = currentScrollPct();
       setProgressPct(pct);
@@ -126,7 +135,7 @@ export function PdfReader({
           readerKind: "pdf",
           ...extra,
         },
-        immediate,
+        true,
       );
     },
     [enqueue, currentPage, currentScrollPct],
@@ -230,15 +239,45 @@ export function PdfReader({
     requestedHighlightId,
   ]);
   useEffect(() => {
-    const onScroll = () => {
+    const readerPath = window.location.pathname;
+    const isCurrentReader = () =>
+      window.location.pathname === readerPath && Boolean(containerRef.current?.isConnected);
+    const measurePage = () => {
       const page = currentPage();
+      scrollPageRef.current = String(page);
+      lastPageMeasureRef.current = Date.now();
       setActive(page);
       setPageInput(String(page));
-      persist({}, false);
+    };
+    const onScroll = () => {
+      if (!isCurrentReader()) return;
+      const pct = currentScrollPct();
+      setProgressPct(pct);
+      const elapsed = Date.now() - lastPageMeasureRef.current;
+      if (elapsed >= 250) {
+        if (trailingPageRef.current !== null) clearTimeout(trailingPageRef.current);
+        trailingPageRef.current = null;
+        measurePage();
+      } else if (trailingPageRef.current === null) {
+        trailingPageRef.current = setTimeout(() => {
+          trailingPageRef.current = null;
+          if (!isCurrentReader()) return;
+          measurePage();
+          enqueue({ scrollPct: currentScrollPct(), blockAnchor: scrollPageRef.current, readerKind: "pdf" }, false);
+        }, 250 - elapsed);
+      }
+      enqueue({
+        scrollPct: pct,
+        blockAnchor: trailingPageRef.current === null ? scrollPageRef.current : null,
+        readerKind: "pdf",
+      }, false);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [currentPage, persist]);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (trailingPageRef.current !== null) clearTimeout(trailingPageRef.current);
+    };
+  }, [currentPage, currentScrollPct, enqueue]);
   useEffect(
     () => () => {
       generation.current++;
@@ -351,6 +390,9 @@ export function PdfReader({
     setMarked(null);
     persist({ markedAnchor: null, status: "reading" });
   }
+  const markPending = marked !== null && explicitUnsaved;
+  const clearPending = marked === null && explicitUnsaved && acknowledgedMark !== null;
+  const readLabel = clearPending ? "clear unsaved" : markPending ? "unsaved" : "read";
   if (error)
     return (
       <div role="alert" className="mx-auto max-w-md px-4 py-20 text-sm">
@@ -484,7 +526,7 @@ export function PdfReader({
       >
         <Document
           file={fileUrl}
-          options={PDF_OPTIONS}
+          suspense={false}
           onLoadSuccess={onDocumentLoad}
           onLoadError={() => setError(true)}
           externalLinkTarget="_blank"
@@ -495,7 +537,7 @@ export function PdfReader({
           {!numPages && <p role="status">Measuring PDF pages...</p>}
           {ratios.map((ratio, index) => {
             const n = index + 1,
-              isRead = marked !== null && n <= marked;
+              isRead = (marked !== null && n <= marked) || (clearPending && n <= acknowledgedMark);
             return (
               <PdfPageFrame
                 key={n}
@@ -510,7 +552,7 @@ export function PdfReader({
                 onTargetMissing={onTargetMissing}
                 ratio={ratio}
                 width={pageWidth}
-                isRead={isRead}
+                readLabel={isRead ? readLabel : null}
                 rendered={
                   (n >= windowPages.first && n <= windowPages.last) ||
                   lockedPage === n
@@ -552,6 +594,8 @@ export function PdfReader({
       </div>
       <ReaderBar
         marked={marked !== null}
+        markPending={markPending}
+        clearPending={clearPending}
         onMark={onMark}
         onClear={onClear}
         progressPct={progressPct}

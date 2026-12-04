@@ -30,7 +30,7 @@ const entry = {
 beforeEach(() => vi.resetAllMocks());
 test("failed edits retain drafts and retry the same content", async () => {
   mocks.updateHighlightNote
-    .mockResolvedValueOnce({ ok: false, code: "network", message: "Try again" })
+    .mockResolvedValueOnce({ ok: false, code: "storage", message: "Try again" })
     .mockResolvedValueOnce({ ok: true });
   render(<NoteCard entry={entry} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
