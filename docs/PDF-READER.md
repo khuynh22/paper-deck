@@ -1,6 +1,6 @@
 # PDF reading
 
-The reader enables PDF.js text and annotation layers, page controls, zoom, and document search. Search indexes text lazily and reports matching pages, complete-search failures, and image-only documents explicitly. It does not perform OCR. PDF text supplied to the search renderer is HTML-escaped before adding match marks. PDF.js evaluation is disabled, form rendering remains disabled, and external links open with `noopener noreferrer nofollow`.
+The reader enables PDF.js text and annotation layers, page controls, zoom, and document search. Search indexes text lazily and reports matching pages, complete-search failures, and image-only documents explicitly. It does not perform OCR. PDF text supplied to the search renderer is HTML-escaped before adding match marks. PDF form rendering is disabled, and external links open with `noopener noreferrer nofollow`.
 
 Page dimensions are read before mounting the document layout. Every page has a measured placeholder, while only the current page and two neighbors on either side mount React-PDF pages (at most five canvases). This keeps canvas use bounded without changing scroll height when pages enter the window. Resize and zoom preserve the current page's fractional offset. Resume uses the saved page with a percentage fallback for older records, and finished-here markers continue using acknowledged progress writes.
 
