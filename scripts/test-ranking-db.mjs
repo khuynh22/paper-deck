@@ -1,3 +1,4 @@
+/** @file Exercise the ranking and Library SQL against a separate database created for each run. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -82,6 +83,7 @@ try {
   assert.deepEqual([...discoveryPage("anon", 40), ...discoveryPage("anon", 40, 40)], expected);
 
   sql(readFileSync("tests/database/discovery.sql", "utf8"));
+  sql(readFileSync("tests/database/library.sql", "utf8"));
   console.log("Discovery checks passed for all orders, paging, filters, relevance, and exact arXiv IDs.");
 
   sql(`
