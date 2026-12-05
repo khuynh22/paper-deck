@@ -55,6 +55,7 @@ yarn-error.log*
 docs/superpowers/plans/
 .superpowers/
 
+# Browser tests store local database credentials and generated artifacts here.
 .e2e/
 test-results/
 playwright-report/

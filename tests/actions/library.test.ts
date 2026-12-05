@@ -1,3 +1,4 @@
+/** @file Verify Library write payloads, ownership filters, and database acknowledgements. */
 import { beforeEach, test, expect, vi } from "vitest";
 const db = vi.hoisted(() => {
   const result = vi.fn();

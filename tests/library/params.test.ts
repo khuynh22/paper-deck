@@ -1,3 +1,4 @@
+/** @file Cover the shared URL contract used by the Library page and its navigation links. */
 import { test, expect } from "vitest";
 import { parseLibrary, libraryHref } from "@/lib/library/params";
 test("combined library view survives a URL round trip", () => {

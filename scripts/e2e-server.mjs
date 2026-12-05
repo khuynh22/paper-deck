@@ -1,3 +1,4 @@
+/** @file Serve the standalone production build using only the disposable test database. */
 import { readFileSync, cpSync, existsSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 const env = JSON.parse(readFileSync(".e2e/env.json", "utf8"));

@@ -1,3 +1,4 @@
+-- Add private Library groups and read saved papers in place using existing stars and progress.
 create table public.collections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -57,6 +58,8 @@ when (
     is distinct from (new.scroll_pct, new.block_anchor, new.read_pct)
 )
 execute function public.start_reading_on_position_change();
+comment on trigger reading_progress_start_reading on public.reading_progress
+  is 'Starts a queued paper on a changed reader position and preserves completed status.';
 
 create or replace function public.library_papers(
   query_text text default '',

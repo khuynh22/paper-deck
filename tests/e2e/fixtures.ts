@@ -1,3 +1,4 @@
+/** @file Seed signed-in browser sessions with disposable users and papers. */
 import { test as base, expect, type BrowserContext } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
@@ -8,6 +9,7 @@ const config = JSON.parse(readFileSync(".e2e/env.json", "utf8"));
 const url = new URL(config.NEXT_PUBLIC_SUPABASE_URL);
 if (!["localhost","127.0.0.1"].includes(url.hostname) || url.port !== "55421") throw new Error("E2E requires isolated localhost Supabase");
 export const admin = createClient(config.NEXT_PUBLIC_SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+/** Install real SSR session cookies so browser requests exercise the signed-in app. */
 export async function authenticate(context: BrowserContext, email: string, password: string) {
   const cookies: { name: string; value: string }[] = [];
   const client = createServerClient(config.NEXT_PUBLIC_SUPABASE_URL, config.NEXT_PUBLIC_SUPABASE_ANON_KEY, {

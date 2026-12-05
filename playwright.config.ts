@@ -1,3 +1,4 @@
+/** @file Desktop and mobile Chromium profiles share one production build and disposable database. */
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({

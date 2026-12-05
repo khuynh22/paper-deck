@@ -1,3 +1,4 @@
+/** @file Library writes authenticate through the caller's session and bind ownership on the server. */
 "use server";
 import { revalidatePath } from "next/cache";
 import { withMutation } from "@/lib/db/mutation";
@@ -6,11 +7,13 @@ import { isUuid, STATUS_LABELS } from "@/lib/library/params";
 import { saveProgress } from "./progress";
 import type { ReadingStatus } from "@/lib/types";
 
+/** Use one validation message for malformed IDs, names, and selections. */
 const invalid = (): MutationResult => ({
   ok: false,
   code: "validation",
   message: "Check the name or selection and try again.",
 });
+/** Enforce the form's trimmed name limit and reject control characters in submitted names. */
 function nameValid(name: unknown): name is string {
   return (
     typeof name === "string" &&
@@ -19,10 +22,12 @@ function nameValid(name: unknown): name is string {
     !/[\u0000-\u001f\u007f]/.test(name)
   );
 }
+/** Invalidate cached views after a collection write is acknowledged. */
 function revalidateCollectionViews() {
   revalidatePath("/library");
   revalidatePath("/");
 }
+/** Make a conflicting collection name actionable from its form. */
 function collectionFailure(error: { code?: string } | null) {
   return error?.code === "23505"
     ? {

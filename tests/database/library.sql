@@ -1,3 +1,4 @@
+-- Roll back Library fixtures, temporary grants, and simulated auth claims after the assertions.
 begin;
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 grant usage on schema auth to authenticated;

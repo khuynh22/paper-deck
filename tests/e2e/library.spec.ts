@@ -1,3 +1,4 @@
+/** @file Exercise Library workflows through signed-in browser sessions and verify persisted state. */
 import { test, expect, admin, authenticate } from "./fixtures";
 import { randomUUID } from "node:crypto";
 

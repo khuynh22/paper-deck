@@ -1,3 +1,4 @@
+/** @file Collection and status controls use the server's acknowledgement to refresh the Library. */
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ import {
 import { mutationFailure, type MutationResult } from "@/lib/mutationResult";
 import type { ReadingStatus } from "@/lib/types";
 
+/** Retain the submitted operation so Retry can replay it even after the draft changes. */
 function useLibraryMutation() {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -129,6 +131,7 @@ export function PaperLibraryControls({
   );
 }
 
+/** Keep the other Library filters when opening or deleting the active collection. */
 function CollectionRow({
   collection,
   params,

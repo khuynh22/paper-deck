@@ -1,3 +1,4 @@
+/** @file The Library encodes its applied filters in the URL so Back and reload restore the view. */
 import Link from "next/link";
 import { PaperCard } from "@/components/PaperCard";
 import {

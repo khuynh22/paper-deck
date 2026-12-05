@@ -1,6 +1,8 @@
+/** @file Reset the isolated browser-test stack from the migration files in this checkout. */
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 const cli = process.platform === "win32" ? "npm.cmd" : "npm";
+/** Pin the test CLI and keep diagnostics containing local credentials in an ignored file. */
 function supabase(args) {
   const result = spawnSync(cli, ["exec", "--yes", "--package=supabase@2.119.0", "--", "supabase", ...args, "--workdir", "tests/e2e"], { encoding: "utf8", shell: process.platform === "win32" });
   if (result.status !== 0) {

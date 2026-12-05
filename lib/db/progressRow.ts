@@ -1,3 +1,4 @@
+/** @file Partial reader updates share one row shape across HTML, PDF, and Library status writes. */
 import type { ReadingStatus } from "@/lib/types";
 
 export interface ProgressUpdate {

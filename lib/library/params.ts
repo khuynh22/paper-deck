@@ -1,3 +1,4 @@
+/** @file Library link generation and parsing share defaults across server and client. */
 import type { PaperRow, ReadingStatus } from "@/lib/types";
 import { MAX_PAGE, PAGE_SIZE } from "@/lib/corpus/discovery";
 export { MAX_PAGE, PAGE_SIZE };
@@ -6,6 +7,7 @@ export const STATUS_LABELS = {
   reading: "Reading",
   done: "Done",
 } as const;
+/** Accept hyphenated UUIDs of any version, including IDs already stored by Postgres. */
 export const isUuid = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

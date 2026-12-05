@@ -1,3 +1,4 @@
+/** @file Exercise the ranking and Library SQL against a separate database created for each run. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

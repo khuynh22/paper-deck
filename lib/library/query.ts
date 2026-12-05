@@ -1,3 +1,4 @@
+/** @file Library reads use the session client so database policies enforce ownership. */
 import { serverClient } from "@/lib/db/server";
 import {
   PAGE_SIZE,
