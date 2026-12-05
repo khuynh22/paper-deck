@@ -1,3 +1,4 @@
+/** @file Keep shared Next.js lint checks and the Library's documentation requirements in CI. */
 import { defineConfig, globalIgnores } from "eslint/config";
 import jsdoc from "eslint-plugin-jsdoc";
 import nextVitals from "eslint-config-next/core-web-vitals";
@@ -18,6 +19,7 @@ const eslintConfig = defineConfig([
       "app/actions/library.ts",
       "app/library/**/*.{ts,tsx}",
       "components/LibraryControls.tsx",
+      "eslint.config.mjs",
       "lib/db/progressRow.ts",
       "lib/library/**/*.ts",
       "playwright.config.ts",
