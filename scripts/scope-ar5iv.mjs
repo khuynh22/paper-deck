@@ -17,7 +17,7 @@
  *   attribute for dark mode but our app uses prefers-color-scheme. Dark mode
  *   is handled via our CSS var overrides in globals.css instead.
  *
- *   @supports blocks that only contain [data-theme="dark"] rules are stripped.
+ *   CSS `@supports` blocks that only contain [data-theme="dark"] rules are stripped.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
@@ -33,7 +33,6 @@ const out = [];
 
 // State machine
 let skipBraceDepth = 0; // >0 means we're inside a block we're skipping
-let lookAhead = ""; // for @supports lookahead
 
 function transformLine(line) {
   return (

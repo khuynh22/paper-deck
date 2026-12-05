@@ -5,7 +5,7 @@ export default function ReaderLayout({
 }) {
   return (
     <>
-      {/* ar5iv.css scoped to .paper-html — loaded only on reader pages */}
+      {/* eslint-disable-next-line @next/next/no-css-tags -- Keep explicit React precedence for the generated reader stylesheet. */}
       <link rel="stylesheet" href="/ar5iv.css" precedence="low" />
       {children}
     </>
