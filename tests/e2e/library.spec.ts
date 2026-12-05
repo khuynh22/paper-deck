@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 test("status and collection CRUD preserve saved reading state and stay private", async ({
   page,
   browser,
+  baseURL,
   seed,
 }) => {
   const progress = {
@@ -116,7 +117,7 @@ test("status and collection CRUD preserve saved reading state and stay private",
     email_confirm: true,
   });
   expect(otherUser.error).toBeNull();
-  const second = await browser.newContext();
+  const second = await browser.newContext({ baseURL });
   try {
     const client = await authenticate(second, otherEmail, password);
     for (const table of ["collections", "collection_papers"]) {
@@ -165,7 +166,7 @@ test("status and collection CRUD preserve saved reading state and stay private",
       ).error,
     ).not.toBeNull();
     const other = await second.newPage();
-    await other.goto("http://127.0.0.1:3102/library");
+    await other.goto("/library");
     await expect(
       other
         .getByRole("navigation", { name: "Collections", exact: true })
@@ -226,6 +227,60 @@ test("status and collection CRUD preserve saved reading state and stay private",
         .eq("user_id", seed.userId)
     ).data,
   ).toHaveLength(1);
+});
+
+test("reading a queued paper adds it to Continue reading and preserves explicit completion", async ({
+  page,
+  seed,
+}) => {
+  const paperKey = { user_id: seed.userId, paper_id: seed.htmlId };
+  expect((await admin.from("stars").insert(paperKey)).error).toBeNull();
+  expect(
+    (await admin.from("reading_progress").insert({
+      ...paperKey,
+      status: "done",
+      reader_kind: "html",
+      marked_pct: 0.4,
+    })).error,
+  ).toBeNull();
+
+  const status = page.getByRole("region", { name: seed.title, exact: true })
+    .getByRole("combobox", { name: "Reading status", exact: true });
+  const progress = async () => {
+    const { data, error } = await admin.from("reading_progress")
+      .select("status, scroll_pct, marked_pct").match(paperKey).single();
+    if (error) throw error;
+    return data;
+  };
+
+  await page.goto("/library");
+  await status.selectOption("to_read");
+  await expect(status).toHaveValue("to_read");
+  await expect.poll(progress).toMatchObject({ status: "to_read", marked_pct: 0.4 });
+
+  await page.goto(`/reader/${seed.htmlId}`);
+  await expect(page.locator('.paper-html [data-blk="0"]')).toBeVisible();
+  await page.keyboard.press("PageDown");
+  await expect.poll(async () => (await progress()).status).toBe("reading");
+  const { scroll_pct: firstPosition } = await progress();
+  expect(firstPosition).toBeGreaterThan(0);
+
+  await page.goto("/");
+  await expect(page.getByText("Continue reading", { exact: true })).toBeVisible();
+  await expect(page.locator(`a[href="/reader/${seed.htmlId}"]`).filter({ hasText: seed.title })).toBeVisible();
+
+  await page.goto("/library");
+  await expect(status).toHaveValue("reading");
+  await status.selectOption("done");
+  await expect(status).toHaveValue("done");
+
+  await page.goto(`/reader/${seed.htmlId}`);
+  await expect(page.locator('.paper-html [data-blk="0"]')).toBeVisible();
+  await page.keyboard.press("End");
+  await expect.poll(async () => (await progress()).scroll_pct).toBeGreaterThan(firstPosition);
+  expect(await progress()).toMatchObject({ status: "done", marked_pct: 0.4 });
+  await page.goto("/library?status=done");
+  await expect(status).toHaveValue("done");
 });
 
 test("library combines search, status and sorting beyond forty with URL restoration", async ({

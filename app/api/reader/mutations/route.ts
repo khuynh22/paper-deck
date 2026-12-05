@@ -1,3 +1,4 @@
+/** @file Dispatch authenticated reader writes through a transport that can finish after navigation. */
 import { NextRequest, NextResponse } from "next/server";
 import { saveProgress } from "@/app/actions/progress";
 import { createHighlight, deleteHighlight, updateHighlightNote } from "@/app/actions/highlights";
@@ -10,8 +11,12 @@ function reply(result: MutationResult<unknown>, status = 200) {
   return NextResponse.json(result, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+/** Accept same-origin JSON writes before dispatching to the session-bound actions. */
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  // NextURL normalizes loopback addresses to localhost.
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  const targetOrigin = `${request.nextUrl.protocol}//${host}`;
+  if (request.headers.get("origin") !== targetOrigin) {
     return reply({ ok: false, code: "validation", message: "Save from the reader page and try again." }, 403);
   }
   if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
