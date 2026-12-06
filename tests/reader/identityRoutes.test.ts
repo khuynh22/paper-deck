@@ -35,8 +35,12 @@ test("an old API URL redirects to the canonical paper while preserving the PDF o
   expect(mocks.from).not.toHaveBeenCalled();
 });
 
-test("old reader bookmarks redirect before loading state or rendering stale IDs", async () => {
-  await expect(ReaderPage({ params: Promise.resolve({ id: "old" }) })).rejects.toThrow("redirect /reader/canonical");
+test.each([undefined, "highlight-id"])("old reader bookmarks redirect and preserve highlight %s", async (highlight) => {
+  const suffix = highlight ? `?highlight=${highlight}` : "";
+  await expect(ReaderPage({
+    params: Promise.resolve({ id: "old" }),
+    searchParams: Promise.resolve({ highlight }),
+  })).rejects.toThrow(`redirect /reader/canonical${suffix}`);
   expect(mocks.progress).not.toHaveBeenCalled();
   expect(mocks.highlights).not.toHaveBeenCalled();
 });

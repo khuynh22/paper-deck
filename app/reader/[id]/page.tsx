@@ -8,7 +8,21 @@ import { currentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReaderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReaderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ highlight?: string | string[] }>;
+}) {
+  const { highlight } = await searchParams;
+  const requestedHighlightId =
+    typeof highlight === "string"
+      ? highlight
+      : highlight
+        ? "invalid"
+        : undefined;
+  const highlightQuery = requestedHighlightId ? `?highlight=${encodeURIComponent(requestedHighlightId)}` : "";
   const { id } = await params;
 
   let user = null;
@@ -17,11 +31,14 @@ export default async function ReaderPage({ params }: { params: Promise<{ id: str
   } catch {
     // not configured
   }
-  if (!user) redirect(`/login?next=/reader/${id}`);
+  if (!user) {
+    const next = `/reader/${id}${highlightQuery}`;
+    redirect(`/login?next=${encodeURIComponent(next)}`);
+  }
 
   const paper = await getPaper(id);
   if (!paper) notFound();
-  if (paper.id !== id) redirect(`/reader/${paper.id}`);
+  if (paper.id !== id) redirect(`/reader/${paper.id}${highlightQuery}`);
 
   const progress = await loadProgress(id);
   const highlights = await loadHighlights(id);
@@ -58,7 +75,12 @@ export default async function ReaderPage({ params }: { params: Promise<{ id: str
           </h1>
         </div>
       </div>
-      <ReaderView paperId={id} initialProgress={progress} initialHighlights={highlights} />
+      <ReaderView
+        paperId={id}
+        initialProgress={progress}
+        initialHighlights={highlights}
+        requestedHighlightId={requestedHighlightId}
+      />
     </div>
   );
 }

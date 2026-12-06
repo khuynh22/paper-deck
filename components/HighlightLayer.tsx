@@ -16,6 +16,7 @@ import { useUnsavedChanges } from "@/components/useUnsavedChanges";
 import { newHighlightId } from "@/lib/reader/highlightId";
 import type { SaveState } from "@/lib/reader/progressSaver";
 import { NOTE_MAX } from "@/lib/db/highlightRow";
+import { HighlightFallback } from "@/components/HighlightFallback";
 import { Button } from "@/components/ui";
 import { readerViewportTop } from "@/lib/reader/viewport";
 import type { Highlight } from "@/lib/types";
@@ -36,12 +37,16 @@ export function HighlightLayer({
   paperId,
   containerRef,
   initialHighlights,
+  requestedHighlightId,
 }: {
   paperId: string;
   containerRef: RefObject<HTMLDivElement | null>;
   initialHighlights: Highlight[];
+  requestedHighlightId?: string;
 }) {
   const [highlights, setHighlights] = useState<Highlight[]>(initialHighlights);
+  const located = useRef<string | null>(null);
+  const [missingTarget, setMissingTarget] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -102,12 +107,37 @@ export function HighlightLayer({
       arr.push(target);
       byBlock.set(h.blockAnchor, arr);
     }
+    const blocks = new Map(
+      Array.from(root.querySelectorAll("[data-blk]"), (block) => [
+        block.getAttribute("data-blk"),
+        block,
+      ]),
+    );
     for (const [blk, targets] of byBlock) {
-      const block = root.querySelector(`[data-blk="${blk}"]`);
+      const block = blocks.get(blk);
       if (block) decorateBlock(block, targets, openEditor);
     }
-    return () => clearHighlights(root);
-  }, [highlights, containerRef, openEditor]);
+    if (!requestedHighlightId || located.current === requestedHighlightId) {
+      return () => clearHighlights(root);
+    }
+    const frame = requestAnimationFrame(() => {
+      located.current = requestedHighlightId;
+      const mark = Array.from(root.querySelectorAll<HTMLElement>(`mark.${MARK_CLASS}`))
+        .find((node) => node.dataset.hlId === requestedHighlightId);
+      setMissingTarget(!mark);
+      if (mark) {
+        mark.tabIndex = -1;
+        mark.scrollIntoView({ block: "center" });
+        mark.focus({ preventScroll: true });
+      } else {
+        window.scrollTo({ top: 0 });
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearHighlights(root);
+    };
+  }, [highlights, containerRef, openEditor, requestedHighlightId]);
 
   // Show the "Highlight" button when a fresh selection sits inside one block.
   useEffect(() => {
@@ -273,6 +303,12 @@ export function HighlightLayer({
   return (
     <>
       <span role="status" aria-label="Highlight save" className="sr-only">{saveStatusText(saveState)}</span>
+      {missingTarget && (
+        <HighlightFallback
+          floating
+          highlight={highlights.find((h) => h.id === requestedHighlightId)}
+        />
+      )}
       {!pending && !editing && saveState.status === "saved" && (
         <div className="fixed bottom-36 right-4 z-30 rounded-xl bg-card px-3 py-2 shadow-md">
           <SaveStatus state={saveState} onRetry={retry} />

@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const db = vi.hoisted(() => {
   const result = vi.fn();
   const query: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const name of ["upsert", "insert", "update", "delete", "select", "eq", "order"]) {
+  for (const name of ["upsert", "insert", "update", "delete", "select", "eq", "order", "range"]) {
     query[name] = vi.fn(() => query);
   }
   query.single = result;

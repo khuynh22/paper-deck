@@ -14,12 +14,12 @@ import type { Highlight } from "@/lib/types";
 
 const HTML = `<p data-blk="0">Diffusion models are great</p>`;
 
-function Harness({ initial }: { initial: Highlight[] }) {
+function Harness({ initial, target }: { initial: Highlight[]; target?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div>
       <div ref={ref} dangerouslySetInnerHTML={{ __html: HTML }} />
-      <HighlightLayer paperId="p1" containerRef={ref} initialHighlights={initial} />
+      <HighlightLayer paperId="p1" containerRef={ref} initialHighlights={initial} requestedHighlightId={target} />
     </div>
   );
 }
@@ -361,3 +361,40 @@ test("highlight status region stays mounted through create and success", async (
   expect(screen.getByRole("status", { name: "Highlight save" })).toBe(status);
   expect(status).toHaveTextContent("Saved");
 });
+
+const passage: Highlight = {
+  id: "target",
+  paperId: "p1",
+  blockAnchor: "0",
+  startOffset: 10,
+  endOffset: 16,
+  quote: "models",
+  note: "Saved note",
+};
+test("passage links focus the verified quote", async () => {
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  const { container } = render(<Harness initial={[passage]} target="target" />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  });
+  expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  expect(container.querySelector("mark")).toHaveFocus();
+  expect(screen.queryByLabelText("Passage unavailable")).toBeNull();
+});
+test.each([{ blockAnchor: 'bad"anchor' }, { quote: "changed" }])(
+  "missing or drifted anchors retain the saved quote: %j",
+  async (change) => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    render(<Harness initial={[{ ...passage, ...change }]} target="target" />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(screen.getByLabelText("Passage unavailable")).toHaveTextContent(
+      change.quote ?? "models",
+    );
+    expect(screen.getByLabelText("Passage unavailable")).toHaveTextContent(
+      "Saved note",
+    );
+  },
+);
