@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { currentUser } from "@/lib/auth";
 import { isOwner } from "@/lib/env";
 import { runRefresh, type RefreshResult } from "@/lib/corpus/refresh";
@@ -12,14 +12,8 @@ export async function triggerRefresh(): Promise<RefreshResult> {
   if (!isOwner(user?.email)) throw new Error("owner only");
 
   try {
-    const result = await runRefresh("manual");
-    if (result.ingestion.inserted || result.ingestion.updated || result.ingestion.unconfirmed) {
-      updateTag(PUBLIC_FEED_CACHE_TAG);
-    }
-    return result;
+    return await runRefresh("manual", () => updateTag(PUBLIC_FEED_CACHE_TAG));
   } finally {
-    revalidatePath("/");
-    revalidatePath("/feed");
-    revalidatePath("/search");
+    refresh();
   }
 }

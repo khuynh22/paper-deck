@@ -1,13 +1,13 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), merge: vi.fn(), aggregate: vi.fn(), search: vi.fn(), revalidate: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), user: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), merge: vi.fn(), aggregate: vi.fn(), search: vi.fn(), revalidate: vi.fn(), refresh: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), user: vi.fn() }));
 vi.mock("@/lib/db/service", () => ({ serviceClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/lib/sources", () => ({ aggregate: mocks.aggregate }));
 vi.mock("@/lib/sources/arxiv", () => ({ searchArxiv: mocks.search }));
 vi.mock("@/lib/auth", () => ({ currentUser: mocks.user }));
 vi.mock("@/lib/env", () => ({ env: () => ({ CRON_SECRET: "test-secret" }), isOwner: (email: string) => email === "owner@example.test" }));
-vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate, revalidateTag: mocks.revalidateTag, updateTag: mocks.updateTag }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate, refresh: mocks.refresh, revalidateTag: mocks.revalidateTag, updateTag: mocks.updateTag }));
 
 import { GET } from "@/app/api/cron/refresh/route";
 import { triggerRefresh } from "@/app/actions/refresh";
@@ -70,9 +70,11 @@ test.each(["refresh", "search"])("%s invalidates caches and reports earlier save
   const result = kind === "refresh" ? await triggerRefresh() : await searchArxivAction("paper");
   expect(result.ingestion).toMatchObject({ inserted: 100, unconfirmed: 1 });
   expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("public-default-feed");
-  expect(mocks.revalidate).toHaveBeenCalledWith("/feed");
-  expect(mocks.revalidate).toHaveBeenCalledWith("/search");
-  if (kind === "refresh") {
+  if (kind === "search") {
+    expect(mocks.revalidate).toHaveBeenCalledWith("/feed");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/search");
+  } else {
+    expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ status: "partial" });
     const saved = mocks.rpc.mock.calls.find(([name]) => name === "finish_refresh")?.[1];
     expect(saved).toMatchObject({ final_status: "partial", counts: { inserted: 100, unconfirmed: 1 } });
@@ -105,3 +107,26 @@ test("unauthorized cron and manual refresh cannot write", async () => {
   expect(await searchArxivAction("paper")).toMatchObject({ error: expect.stringContaining("Sign in") });
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
+
+
+test.each(["inserted", "updated", "unconfirmed", "skipped", "failed"] as const)(
+  "only possible corpus writes expire the cache when ledger finalization fails (%s)", async outcome => {
+    mocks.rpc.mockImplementation((name, args) => {
+      if (name === "begin_refresh") return request({ data: [{ run_id: "test-run", reason: "started" }], error: null });
+      if (name === "finish_refresh") return request({ data: false, error: null });
+      return request(mocks.merge(name, args));
+    });
+    mocks.merge.mockResolvedValue(outcome === "unconfirmed"
+      ? { data: null, error: { message: "lost acknowledgement" } }
+      : { data: [0, 1].map(input_index => ({ input_index, paper_id: null, outcome })), error: null });
+    expect((await GET(req())).status).toBe(500);
+    await expect(triggerRefresh()).rejects.toThrow("Could not confirm refresh completion.");
+    if (outcome === "skipped" || outcome === "failed") {
+      expect(mocks.revalidateTag).not.toHaveBeenCalled();
+      expect(mocks.updateTag).not.toHaveBeenCalled();
+    } else {
+      expect(mocks.revalidateTag).toHaveBeenCalledExactlyOnceWith("public-default-feed", { expire: 0 });
+      expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("public-default-feed");
+    }
+  },
+);

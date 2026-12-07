@@ -20,10 +20,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    const result = await runRefresh("cron");
-    if (result.ingestion.inserted || result.ingestion.updated || result.ingestion.unconfirmed) {
-      revalidateTag(PUBLIC_FEED_CACHE_TAG, { expire: 0 });
-    }
+    const result = await runRefresh("cron", () => revalidateTag(PUBLIC_FEED_CACHE_TAG, { expire: 0 }));
     const status = result.status === "healthy" ? 200 : result.status === "busy" || result.status === "cooldown" ? 409 : 503;
     return NextResponse.json(result, { status });
   } catch {
