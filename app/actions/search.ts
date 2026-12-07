@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { currentUser } from "@/lib/auth";
 import { searchArxiv } from "@/lib/sources/arxiv";
 import { upsertPapers, type IngestionResult } from "@/lib/corpus/upsert";
+import { PUBLIC_FEED_CACHE_TAG } from "@/lib/corpus/cache-policy";
 
 export interface ArxivSearchResult {
   ingestion?: IngestionResult;
@@ -26,6 +27,7 @@ export async function searchArxivAction(query: string): Promise<ArxivSearchResul
     const found = await searchArxiv(q);
     try {
       const ingestion = await upsertPapers(found);
+      if (ingestion.inserted || ingestion.updated || ingestion.unconfirmed) updateTag(PUBLIC_FEED_CACHE_TAG);
       return { ingestion, error: null };
     } finally {
       revalidatePath("/search");

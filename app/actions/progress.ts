@@ -2,7 +2,7 @@
 
 import { withMutation } from "@/lib/db/mutation";
 import { mutationFailure, type MutationResult } from "@/lib/mutationResult";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { serverClient } from "@/lib/db/server";
 import { resolvePaperId } from "@/lib/db/paperIdentity";
 import { currentUser } from "@/lib/auth";
@@ -38,7 +38,9 @@ export async function loadProgress(paperId: string): Promise<ProgressRow | null>
  * fields are written; unspecified fields keep their existing values on conflict.
  */
 export async function saveProgress(paperId: string, update: ProgressUpdate): Promise<MutationResult> {
-  const result = await withMutation(async (db, userId) => {
+  // The reader refreshes its client router after acknowledgement without
+  // evicting the shared corpus cache.
+  return withMutation(async (db, userId) => {
     paperId = await resolvePaperId(db, paperId);
     const row = buildProgressRow(userId, paperId, update, new Date().toISOString());
     const { data, error } = await db.from("reading_progress")
@@ -47,19 +49,6 @@ export async function saveProgress(paperId: string, update: ProgressUpdate): Pro
     if (error || !data) return mutationFailure(error);
     return { ok: true, data: undefined };
   });
-  if (result.ok) {
-    // Previously visited pages can remain in the client router cache. Refresh
-    // their progress labels after the write, including browser Back to the feed.
-    try {
-      revalidatePath("/");
-      revalidatePath("/library");
-      revalidatePath(`/paper/${paperId}`);
-    } catch (error) {
-      // The row is already committed; a cache error must not report save failure.
-      console.error("Could not refresh reading progress pages", error);
-    }
-  }
-  return result;
 }
 
 /** Remove a single paper from the user's reading history ("Continue reading" shelf). */
@@ -69,7 +58,7 @@ export async function clearProgress(paperId: string): Promise<void> {
   const db = await serverClient();
   paperId = await resolvePaperId(db, paperId);
   await db.from("reading_progress").delete().eq("user_id", user.id).eq("paper_id", paperId);
-  revalidatePath("/");
+  refresh();
 }
 
 /** Clear every in-progress paper, emptying the "Continue reading" shelf. */
@@ -78,5 +67,5 @@ export async function clearAllReading(): Promise<void> {
   if (!user) return;
   const db = await serverClient();
   await db.from("reading_progress").delete().eq("user_id", user.id).eq("status", "reading");
-  revalidatePath("/");
+  refresh();
 }

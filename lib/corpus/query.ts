@@ -1,13 +1,20 @@
 import { serverClient } from "@/lib/db/server";
+import { createClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 import { resolvePaperId } from "@/lib/db/paperIdentity";
+import { env } from "@/lib/env";
 import type { FeedTab, PaperRow } from "@/lib/types";
-import { PAGE_SIZE, type DiscoveryParams } from "./discovery";
+import { PAGE_SIZE, hasFilters, parseDiscovery, type DiscoveryInput, type DiscoveryParams } from "./discovery";
 import { extractArxivId } from "@/lib/sources/arxiv";
+import { PUBLIC_FEED_CACHE_TAG } from "./cache-policy";
 
 export { trendingScore } from "./score";
 
 export async function getDiscoveryPage(params: DiscoveryParams, search = false): Promise<{ papers: PaperRow[]; hasMore: boolean }> {
-  const db = await serverClient();
+  return queryDiscovery(await serverClient(), params, search);
+}
+
+async function queryDiscovery(db: Pick<Awaited<ReturnType<typeof serverClient>>, "rpc">, params: DiscoveryParams, search: boolean) {
   const { data, error } = await db.rpc("discover_papers", {
     query_text: search ? params.q : "", sort_mode: search ? "search" : params.tab,
     filter_topic: params.topic || null, filter_venue: params.venue || null,
@@ -18,6 +25,25 @@ export async function getDiscoveryPage(params: DiscoveryParams, search = false):
   if (error) throw error;
   const rows = (data ?? []) as PaperRow[];
   return { papers: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE };
+}
+
+const getPublicFeedSnapshot = unstable_cache(async (projectUrl: string) => {
+  // Use the anonymous role, never a session or service key, inside the shared cache.
+  const db = createClient(projectUrl, env().NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const params = parseDiscovery({});
+  return { params, ...await queryDiscovery(db, params, false) };
+}, ["public-default-feed-v1"], { revalidate: 60, tags: [PUBLIC_FEED_CACHE_TAG] });
+
+export async function getPublicFeedPage(input: DiscoveryInput, params: DiscoveryParams) {
+  // Keep the keyspace bounded to one snapshot per project. Snapshots supplied by
+  // pagination, filters and non-default views still query on demand.
+  if (input.asof === undefined && !params.invalid && params.tab === "latest" &&
+      params.page === 1 && !params.q && !hasFilters(params)) {
+    return getPublicFeedSnapshot(env().NEXT_PUBLIC_SUPABASE_URL);
+  }
+  return { params, ...await getDiscoveryPage(params) };
 }
 
 /** Fetch a feed view over the shared corpus. */
