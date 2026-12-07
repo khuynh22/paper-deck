@@ -1,13 +1,13 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), merge: vi.fn(), aggregate: vi.fn(), search: vi.fn(), revalidate: vi.fn(), user: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), merge: vi.fn(), aggregate: vi.fn(), search: vi.fn(), revalidate: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), user: vi.fn() }));
 vi.mock("@/lib/db/service", () => ({ serviceClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/lib/sources", () => ({ aggregate: mocks.aggregate }));
 vi.mock("@/lib/sources/arxiv", () => ({ searchArxiv: mocks.search }));
 vi.mock("@/lib/auth", () => ({ currentUser: mocks.user }));
 vi.mock("@/lib/env", () => ({ env: () => ({ CRON_SECRET: "test-secret" }), isOwner: (email: string) => email === "owner@example.test" }));
-vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate, revalidateTag: mocks.revalidateTag, updateTag: mocks.updateTag }));
 
 import { GET } from "@/app/api/cron/refresh/route";
 import { triggerRefresh } from "@/app/actions/refresh";
@@ -45,6 +45,7 @@ test("cron reports mixed record failures as partial success", async () => {
   const response = await GET(req());
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ status: "partial", ingestion: { inserted: 1, failed: 1 } });
+  expect(mocks.revalidateTag).toHaveBeenCalledExactlyOnceWith("public-default-feed", { expire: 0 });
 });
 
 test("cron keeps total record failure as an outage", async () => {
@@ -52,6 +53,7 @@ test("cron keeps total record failure as an outage", async () => {
   const response = await GET(req());
   expect(response.status).toBe(503);
   expect((await response.json()).status).toBe("failed");
+  expect(mocks.revalidateTag).not.toHaveBeenCalled();
 });
 
 test("cron keeps transport failures visible as an outage", async () => {
@@ -67,6 +69,7 @@ test.each(["refresh", "search"])("%s invalidates caches and reports earlier save
   mocks.merge.mockResolvedValueOnce({ data: null, error: { message: "connection lost; api_key=private" } });
   const result = kind === "refresh" ? await triggerRefresh() : await searchArxivAction("paper");
   expect(result.ingestion).toMatchObject({ inserted: 100, unconfirmed: 1 });
+  expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("public-default-feed");
   expect(mocks.revalidate).toHaveBeenCalledWith("/feed");
   expect(mocks.revalidate).toHaveBeenCalledWith("/search");
   if (kind === "refresh") {

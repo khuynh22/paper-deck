@@ -3,7 +3,7 @@ import { FeedTabs } from "@/components/FeedTabs";
 import { PaperCard } from "@/components/PaperCard";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RefreshHealth } from "@/components/RefreshHealth";
-import { getDiscoveryPage } from "@/lib/corpus/query";
+import { getPublicFeedPage } from "@/lib/corpus/query";
 import { parseDiscovery, type DiscoveryInput } from "@/lib/corpus/discovery";
 import { DiscoveryFilters, DiscoveryPages } from "@/components/DiscoveryControls";
 import { getProgressMap, getStarredIds } from "@/lib/db/queries";
@@ -11,7 +11,6 @@ import { currentUser } from "@/lib/auth";
 import { isOwner } from "@/lib/env";
 import { type PaperRow } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function todayLine(): string {
@@ -26,14 +25,15 @@ export default async function FeedPage({
 }: {
   searchParams: Promise<DiscoveryInput>;
 }) {
-  const params = parseDiscovery(await searchParams);
+  const input = await searchParams;
+  let params = parseDiscovery(input);
   const tab = params.tab;
 
   let papers: PaperRow[] = [];
   let dbError: string | null = null;
   let hasMore = false;
   try {
-    ({ papers, hasMore } = await getDiscoveryPage(params));
+    ({ params, papers, hasMore } = await getPublicFeedPage(input, params));
   } catch (e) {
     dbError = e instanceof Error ? e.message : String(e);
   }
