@@ -1,4 +1,5 @@
 // @vitest-environment node
+/** @file Verify the reader transport validates requests before invoking authenticated writes. */
 import { beforeEach, expect, test, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -24,9 +25,20 @@ beforeEach(() => {
   for (const action of Object.values(actions)) action.mockReset().mockResolvedValue({ ok: true, data: undefined });
 });
 
-test.each(["https://other.test", "null", ""])("rejects writes from origin %s before calling an action", async origin => {
+test.each(["https://other.test", "http://reader.test", "null", ""])("rejects writes from origin %s before calling an action", async origin => {
   expect((await POST(request(valid, { origin }))).status).toBe(403);
   expect(actions.saveProgress).not.toHaveBeenCalled();
+});
+
+test("accepts loopback browser saves when Next normalizes the request URL", async () => {
+  const origin = "http://127.0.0.1:3102";
+  const input = new NextRequest(`${origin}/api/reader/mutations`, {
+    method: "POST",
+    headers: { host: "127.0.0.1:3102", origin, "content-type": "application/json" },
+    body: JSON.stringify(valid),
+  });
+  expect((await POST(input)).status).toBe(200);
+  expect(actions.saveProgress).toHaveBeenCalledWith(ID, valid.update);
 });
 
 test("requires an origin even when a request carries session cookies", async () => {
