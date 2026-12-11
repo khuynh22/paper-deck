@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { currentUser } from "@/lib/auth";
 import { isOwner } from "@/lib/env";
 import { runRefresh, type RefreshResult } from "@/lib/corpus/refresh";
+import { PUBLIC_FEED_CACHE_TAG } from "@/lib/corpus/cache-policy";
 
 /** Owner-only manual corpus refresh. */
 export async function triggerRefresh(): Promise<RefreshResult> {
@@ -11,10 +12,8 @@ export async function triggerRefresh(): Promise<RefreshResult> {
   if (!isOwner(user?.email)) throw new Error("owner only");
 
   try {
-    return await runRefresh("manual");
+    return await runRefresh("manual", () => updateTag(PUBLIC_FEED_CACHE_TAG));
   } finally {
-    revalidatePath("/");
-    revalidatePath("/feed");
-    revalidatePath("/search");
+    refresh();
   }
 }

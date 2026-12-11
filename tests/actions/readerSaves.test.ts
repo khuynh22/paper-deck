@@ -13,7 +13,7 @@ const db = vi.hoisted(() => {
 });
 vi.mock("@/lib/db/server", () => ({ serverClient: async () => db }));
 vi.mock("@/lib/auth", () => ({ currentUser: async () => (await db.getUser()).data.user, authenticatedUser: async () => db.getUser() }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 const identity = vi.hoisted(() => vi.fn(async (_db: unknown, id: string) => id));
 vi.mock("@/lib/db/paperIdentity", () => ({ resolvePaperId: identity }));
 
